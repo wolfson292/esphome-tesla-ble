@@ -99,6 +99,37 @@ tesla_ble_vehicle:
 
 The system only polls infotainment data during an 11-minute wake window, then lets the car sleep. Active states (charging, unlocked, user present) keep it awake for continuous updates. VCSEC status polling is low-power and does not affect vehicle sleep.
 
+### Multiple vehicles
+
+A single device can control multiple Tesla vehicles (up to ~3 on an ESP32, limited by simultaneous BLE connections). Declare `tesla_ble_vehicle` as a list, giving each vehicle its own `ble_client` and — importantly — a **unique `storage_namespace`** so their keys and session counters don't collide in flash. See [`tesla-ble-esp32-generic-multi.yml`](tesla-ble-esp32-generic-multi.yml) and [`packages/client-multi.yml`](packages/client-multi.yml) for a complete example.
+
+```yaml
+ble_client:
+  - mac_address: !secret ble_mac_address    # vehicle 1
+    id: ble_tesla_1
+  - mac_address: !secret ble_mac_address_2  # vehicle 2
+    id: ble_tesla_2
+
+tesla_ble_vehicle:
+  - id: tesla_vehicle_1
+    ble_client_id: ble_tesla_1
+    vin: !secret tesla_vin
+    name: "Model 3"            # prefixes every entity name -> "Model 3 Battery"
+    # storage_namespace defaults to "storage" (keep it for an already-paired car)
+  - id: tesla_vehicle_2
+    ble_client_id: ble_tesla_2
+    vin: !secret tesla_vin_2
+    name: "Model Y"
+    storage_namespace: tesla_car2  # MUST be unique per vehicle (max 15 chars)
+```
+
+Per-vehicle options:
+
+- **`name`** (optional) — friendly label prefixed onto every entity name so vehicles stay distinct in Home Assistant.
+- **`storage_namespace`** (optional, default `storage`) — NVS namespace isolating this vehicle's private key, session keys and anti-replay counters. **Must be unique across vehicles** (max 15 characters). Keep the default `storage` for a vehicle that is already paired so it doesn't need re-pairing; give each additional vehicle its own value.
+
+Each vehicle is paired independently (tap its own key card in that car). The ESP32 must have enough BLE connection slots — `esp32_ble_tracker.max_connections` is set to `3` by default in `packages/project.yml`.
+
 ## Usage
 
 ### Finding the BLE MAC

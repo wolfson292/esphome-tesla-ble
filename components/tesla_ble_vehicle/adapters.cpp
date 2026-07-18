@@ -80,7 +80,8 @@ void BleAdapterImpl::clear_queues() {
 
 // --- StorageAdapterImpl ---
 
-StorageAdapterImpl::StorageAdapterImpl() : storage_handle_(0), initialized_(false) {}
+StorageAdapterImpl::StorageAdapterImpl(const std::string& nvs_namespace)
+    : namespace_(nvs_namespace), storage_handle_(0), initialized_(false) {}
 
 StorageAdapterImpl::~StorageAdapterImpl() {
     if (storage_handle_ != 0) {
@@ -97,8 +98,12 @@ bool StorageAdapterImpl::initialize() {
     
     if (err != ESP_OK) return false;
     
-    err = nvs_open("storage", NVS_READWRITE, &storage_handle_);
-    if (err != ESP_OK) return false;
+    err = nvs_open(namespace_.c_str(), NVS_READWRITE, &storage_handle_);
+    if (err != ESP_OK) {
+        ESP_LOGE(ADAPTER_TAG, "Failed to open NVS namespace '%s': %s",
+                 namespace_.c_str(), esp_err_to_name(err));
+        return false;
+    }
     
     initialized_ = true;
     return true;
