@@ -11,17 +11,23 @@ namespace tesla_ble_vehicle {
 
 class StorageAdapterImpl : public ::TeslaBLE::StorageAdapter {
 public:
-    StorageAdapterImpl();
+    // The NVS namespace isolates each vehicle's persisted key material and
+    // session state. When one ESP device manages multiple vehicles, each
+    // TeslaBLEVehicle instance must use a distinct namespace so their private
+    // keys and anti-replay counters don't clobber each other.
+    explicit StorageAdapterImpl(const std::string& nvs_namespace = "storage");
     ~StorageAdapterImpl();
-    
+
     bool load(const std::string& key, std::vector<uint8_t>& buffer) override;
     bool save(const std::string& key, const std::vector<uint8_t>& buffer) override;
     bool remove(const std::string& key) override;
-    
+
     // Initialize NVS
     bool initialize();
 
 private:
+    // NVS namespace (max 15 chars). One per vehicle for multi-vehicle setups.
+    std::string namespace_;
     nvs_handle_t storage_handle_;
     bool initialized_;
     

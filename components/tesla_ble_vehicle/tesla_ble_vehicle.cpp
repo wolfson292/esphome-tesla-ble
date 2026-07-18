@@ -65,10 +65,11 @@ void TeslaBLEVehicle::initialize_managers() {
   ESP_LOGD(TAG, "Initializing components...");
 
   ble_adapter_ = std::make_shared<BleAdapterImpl>(this);
-  storage_adapter_ = std::make_shared<StorageAdapterImpl>();
+  storage_adapter_ = std::make_shared<StorageAdapterImpl>(storage_namespace_);
 
   if (!storage_adapter_->initialize()) {
-    ESP_LOGE(TAG, "Failed to initialize storage adapter");
+    ESP_LOGE(TAG, "Failed to initialize storage adapter (namespace '%s')",
+             storage_namespace_.c_str());
   }
 
   TeslaBLE::set_log_callback(tesla_ble_log_callback);
@@ -232,6 +233,7 @@ void TeslaBLEVehicle::dump_config() {
   ESP_LOGCONFIG(TAG, "Tesla BLE Vehicle:");
   ESP_LOGCONFIG(TAG, "  VIN: %s", vin_.empty() ? "Not set" : vin_.c_str());
   ESP_LOGCONFIG(TAG, "  Role: %s", role_.c_str());
+  ESP_LOGCONFIG(TAG, "  Storage namespace: %s", storage_namespace_.c_str());
   ESP_LOGCONFIG(TAG, "  Max Charging Amps: %d",
                 state_manager_ ? state_manager_->get_charging_amps_max() : 32);
   ESP_LOGCONFIG(TAG, "  Polling: VCSEC=%ums, Awake=%ums, Active=%ums",
@@ -263,6 +265,17 @@ void TeslaBLEVehicle::set_vin(const char *vin) {
 void TeslaBLEVehicle::set_role(const std::string &role) {
   ESP_LOGD(TAG, "Setting role: %s", role.c_str());
   role_ = role;
+}
+
+void TeslaBLEVehicle::set_storage_namespace(const char *nvs_namespace) {
+  if (nvs_namespace == nullptr || nvs_namespace[0] == '\0') {
+    ESP_LOGW(TAG, "Attempted to set empty storage namespace - keeping '%s'",
+             storage_namespace_.c_str());
+    return;
+  }
+
+  storage_namespace_ = nvs_namespace;
+  ESP_LOGD(TAG, "Storage namespace set to: %s", storage_namespace_.c_str());
 }
 
 void TeslaBLEVehicle::set_charging_amps_max(int amps_max) {

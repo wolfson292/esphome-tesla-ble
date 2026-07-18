@@ -69,6 +69,9 @@ public:
     void set_vin(const char *vin);
     void set_role(const std::string &role);
     void set_charging_amps_max(int amps_max);
+    // NVS namespace for this vehicle's persisted keys/session state.
+    // Must be unique per vehicle when one device manages multiple vehicles.
+    void set_storage_namespace(const char *nvs_namespace);
     
     // Polling interval setters
     void set_vcsec_poll_interval(uint32_t interval_ms);
@@ -182,6 +185,9 @@ private:
     // Configuration
     std::string vin_;
     std::string role_;
+    // NVS namespace for persisted key material / session state (default
+    // "storage" preserves single-vehicle backward compatibility).
+    std::string storage_namespace_{"storage"};
     
     // Polling intervals
     uint32_t vcsec_poll_interval_{10000};

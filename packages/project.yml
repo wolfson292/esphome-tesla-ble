@@ -1,4 +1,8 @@
 esp32_ble_tracker:
+  # One BLE connection is used per vehicle. The ESP32 supports up to ~3
+  # simultaneous connections; this is the default but is set explicitly so
+  # multi-vehicle setups (up to 3 cars) work out of the box.
+  max_connections: 3
   scan_parameters:
     # Depending on the model and state, BLE advertisements come every 20ms or every 150ms.
     interval: 150ms
