@@ -864,6 +864,174 @@ void TeslaBLEVehicle::close_windows() {
 }
 
 // =============================================================================
+// Seat comfort (Infotainment)
+// =============================================================================
+
+void TeslaBLEVehicle::set_seat_heater(int seat_position_tag, int level) {
+  ESP_LOGI(TAG, "Set seat heater (position %d) level %d", seat_position_tag, level);
+
+  CarServer_HvacSeatHeaterActions seat = CarServer_HvacSeatHeaterActions_init_default;
+  seat.hvacSeatHeaterAction_count = 1;
+  // Level maps to the SEAT_HEATER_* oneof tag (Off=2, Low=3, Med=4, High=5).
+  // The oneof members are all Void, so only the selector needs setting.
+  switch (level) {
+    case 1:
+      seat.hvacSeatHeaterAction[0].which_seat_heater_level =
+          CarServer_HvacSeatHeaterActions_HvacSeatHeaterAction_SEAT_HEATER_LOW_tag;
+      break;
+    case 2:
+      seat.hvacSeatHeaterAction[0].which_seat_heater_level =
+          CarServer_HvacSeatHeaterActions_HvacSeatHeaterAction_SEAT_HEATER_MED_tag;
+      break;
+    case 3:
+      seat.hvacSeatHeaterAction[0].which_seat_heater_level =
+          CarServer_HvacSeatHeaterActions_HvacSeatHeaterAction_SEAT_HEATER_HIGH_tag;
+      break;
+    default:
+      seat.hvacSeatHeaterAction[0].which_seat_heater_level =
+          CarServer_HvacSeatHeaterActions_HvacSeatHeaterAction_SEAT_HEATER_OFF_tag;
+      break;
+  }
+  seat.hvacSeatHeaterAction[0].which_seat_position = seat_position_tag;
+
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, "Set Seat Heater",
+      [seat](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_hvacSeatHeaterActions_tag, &seat);
+      });
+}
+
+void TeslaBLEVehicle::set_seat_cooler(int seat_position, int level) {
+  ESP_LOGI(TAG, "Set seat cooler (position %d) level %d", seat_position, level);
+
+  CarServer_HvacSeatCoolerActions cool = CarServer_HvacSeatCoolerActions_init_default;
+  cool.hvacSeatCoolerAction_count = 1;
+  cool.hvacSeatCoolerAction[0].seat_position =
+      static_cast<CarServer_HvacSeatCoolerActions_HvacSeatCoolerPosition_E>(seat_position);
+  // Level 0..3 -> Off(1)/Low(2)/Med(3)/High(4)
+  cool.hvacSeatCoolerAction[0].seat_cooler_level =
+      static_cast<CarServer_HvacSeatCoolerActions_HvacSeatCoolerLevel_E>(level + 1);
+
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, "Set Seat Cooler",
+      [cool](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_hvacSeatCoolerActions_tag, &cool);
+      });
+}
+
+void TeslaBLEVehicle::set_auto_seat_climate(int seat_position, bool enable) {
+  ESP_LOGI(TAG, "Set auto seat climate (position %d) %s", seat_position, enable ? "ON" : "OFF");
+
+  CarServer_AutoSeatClimateAction action = CarServer_AutoSeatClimateAction_init_default;
+  action.carseat_count = 1;
+  action.carseat[0].on = enable;
+  action.carseat[0].seat_position =
+      static_cast<CarServer_AutoSeatClimateAction_AutoSeatPosition_E>(seat_position);
+
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, "Auto Seat Climate",
+      [action](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_autoSeatClimateAction_tag, &action);
+      });
+}
+
+// =============================================================================
+// Sunroof (Infotainment)
+// =============================================================================
+
+void TeslaBLEVehicle::control_sunroof(int action) {
+  ESP_LOGI(TAG, "Sunroof action %d (0=vent,1=close,2=open)", action);
+  int32_t sunroof_action = action;
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, "Sunroof",
+      [sunroof_action](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_vehicleControlSunroofOpenCloseAction_tag, &sunroof_action);
+      });
+}
+
+// =============================================================================
+// Security controls (Infotainment) - use configured PINs
+// =============================================================================
+
+void TeslaBLEVehicle::set_valet_mode(bool enable) {
+  ESP_LOGI(TAG, "Valet mode %s requested", enable ? "ON" : "OFF");
+  CarServer_VehicleControlSetValetModeAction valet = CarServer_VehicleControlSetValetModeAction_init_default;
+  valet.on = enable;
+  std::strncpy(valet.password, valet_pin_.c_str(), sizeof(valet.password) - 1);
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, enable ? "Valet On" : "Valet Off",
+      [valet](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_vehicleControlSetValetModeAction_tag, &valet);
+      });
+}
+
+void TeslaBLEVehicle::set_pin_to_drive_enabled(bool enable) {
+  ESP_LOGI(TAG, "PIN to drive %s requested", enable ? "ON" : "OFF");
+  CarServer_VehicleControlSetPinToDriveAction pin = CarServer_VehicleControlSetPinToDriveAction_init_default;
+  pin.on = enable;
+  std::strncpy(pin.password, pin_to_drive_pin_.c_str(), sizeof(pin.password) - 1);
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, enable ? "PIN to Drive On" : "PIN to Drive Off",
+      [pin](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_vehicleControlSetPinToDriveAction_tag, &pin);
+      });
+}
+
+void TeslaBLEVehicle::set_speed_limit_active(bool enable) {
+  ESP_LOGI(TAG, "Speed limit %s requested", enable ? "activate" : "deactivate");
+  CarServer_DrivingSpeedLimitAction speed = CarServer_DrivingSpeedLimitAction_init_default;
+  speed.activate = enable;
+  std::strncpy(speed.pin, speed_limit_pin_.c_str(), sizeof(speed.pin) - 1);
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, enable ? "Speed Limit On" : "Speed Limit Off",
+      [speed](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_drivingSpeedLimitAction_tag, &speed);
+      });
+}
+
+void TeslaBLEVehicle::set_speed_limit_mph(float mph) {
+  ESP_LOGI(TAG, "Set speed limit to %.0f mph", mph);
+  double limit_mph = mph;
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, "Set Speed Limit",
+      [limit_mph](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_drivingSetSpeedLimitAction_tag, &limit_mph);
+      });
+}
+
+void TeslaBLEVehicle::set_parental_controls_active(bool enable) {
+  ESP_LOGI(TAG, "Parental controls %s requested", enable ? "activate" : "deactivate");
+  CarServer_ParentalControlsAction pc = CarServer_ParentalControlsAction_init_default;
+  pc.activate = enable;
+  std::strncpy(pc.pin, parental_pin_.c_str(), sizeof(pc.pin) - 1);
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, enable ? "Parental Controls On" : "Parental Controls Off",
+      [pc](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_parentalControlsAction_tag, &pc);
+      });
+}
+
+void TeslaBLEVehicle::set_parental_controls_speed_limit(float mph) {
+  ESP_LOGI(TAG, "Set parental controls speed limit to %.0f mph", mph);
+  double limit_mph = mph;
+  send_command_with_tracking(
+      UniversalMessage_Domain_DOMAIN_INFOTAINMENT, "Set Parental Speed Limit",
+      [limit_mph](TeslaBLE::Client *client, uint8_t *buff, size_t *len) {
+        return client->build_car_server_vehicle_action_message(
+            buff, len, CarServer_VehicleAction_parentalControlsSetSpeedLimitAction_tag, &limit_mph);
+      });
+}
+
+// =============================================================================
 // BLE event handling
 // =============================================================================
 
@@ -1021,6 +1189,38 @@ void TeslaChargingLimitNumber::control(float value) {
   publish_state(value);
 }
 
+void TeslaSpeedLimitNumber::control(float value) {
+  if (!parent_)
+    return;
+  parent_->set_speed_limit_mph(value);
+  publish_state(value);
+}
+
+void TeslaParentalSpeedLimitNumber::control(float value) {
+  if (!parent_)
+    return;
+  parent_->set_parental_controls_speed_limit(value);
+  publish_state(value);
+}
+
+// =============================================================================
+// Select implementations - seat heater / cooler levels
+// =============================================================================
+
+void TeslaSeatHeaterSelect::control(const std::string &value) {
+  if (!parent_)
+    return;
+  parent_->set_seat_heater(seat_position_, this->level_from_option_(value));
+  publish_state(value);
+}
+
+void TeslaSeatCoolerSelect::control(const std::string &value) {
+  if (!parent_)
+    return;
+  parent_->set_seat_cooler(seat_position_, this->level_from_option_(value));
+  publish_state(value);
+}
+
 // =============================================================================
 // Lock implementations
 // =============================================================================
@@ -1124,6 +1324,36 @@ void TeslaChargePortDoorCover::control(const cover::CoverCall &call) {
       parent_->open_charge_port();
     } else if (pos == cover::COVER_CLOSED) {
       parent_->close_charge_port();
+    }
+  }
+}
+
+cover::CoverTraits TeslaSunroofCover::get_traits() {
+  auto traits = cover::CoverTraits();
+  traits.set_supports_position(false);
+  traits.set_supports_tilt(false);
+  // Stop is repurposed as "vent".
+  traits.set_supports_stop(true);
+  traits.set_is_assumed_state(true);
+  return traits;
+}
+
+void TeslaSunroofCover::control(const cover::CoverCall &call) {
+  if (!parent_)
+    return;
+
+  // Stop request -> vent
+  if (call.get_stop()) {
+    parent_->control_sunroof(0);  // vent
+    return;
+  }
+
+  if (call.get_position().has_value()) {
+    float pos = call.get_position().value();
+    if (pos == cover::COVER_OPEN) {
+      parent_->control_sunroof(2);  // open
+    } else if (pos == cover::COVER_CLOSED) {
+      parent_->control_sunroof(1);  // close
     }
   }
 }
