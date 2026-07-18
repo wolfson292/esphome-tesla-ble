@@ -12,6 +12,7 @@
 #include <esphome/components/button/button.h>
 #include <esphome/components/switch/switch.h>
 #include <esphome/components/number/number.h>
+#include <esphome/components/select/select.h>
 #include <esphome/components/lock/lock.h>
 #include <esphome/components/cover/cover.h>
 #include <esphome/components/climate/climate.h>
@@ -72,6 +73,12 @@ public:
     // NVS namespace for this vehicle's persisted keys/session state.
     // Must be unique per vehicle when one device manages multiple vehicles.
     void set_storage_namespace(const char *nvs_namespace);
+
+    // PINs/passwords for security commands (supplied via config/secrets).
+    void set_valet_pin(const char *pin) { valet_pin_ = pin ? pin : ""; }
+    void set_pin_to_drive_pin(const char *pin) { pin_to_drive_pin_ = pin ? pin : ""; }
+    void set_speed_limit_pin(const char *pin) { speed_limit_pin_ = pin ? pin : ""; }
+    void set_parental_pin(const char *pin) { parental_pin_ = pin ? pin : ""; }
     
     // Polling interval setters
     void set_vcsec_poll_interval(uint32_t interval_ms);
@@ -153,6 +160,22 @@ public:
     void set_sentry_mode(bool enable);
     void vent_windows();
     void close_windows();
+
+    // Seat comfort (Infotainment). position/level use the library's proto tags.
+    void set_seat_heater(int seat_position_tag, int level);  // level 0=Off,1=Low,2=Med,3=High
+    void set_seat_cooler(int seat_position, int level);      // level 0=Off,1=Low,2=Med,3=High
+    void set_auto_seat_climate(int seat_position, bool enable);
+
+    // Sunroof (Infotainment). action 0=vent, 1=close, 2=open
+    void control_sunroof(int action);
+
+    // Security controls (Infotainment) - use configured PINs
+    void set_valet_mode(bool enable);
+    void set_pin_to_drive_enabled(bool enable);
+    void set_speed_limit_active(bool enable);
+    void set_speed_limit_mph(float mph);
+    void set_parental_controls_active(bool enable);
+    void set_parental_controls_speed_limit(float mph);
     
     // Command tracking sensors
     void set_last_command_text_sensor(text_sensor::TextSensor *sensor) { last_command_sensor_ = sensor; }
@@ -188,6 +211,12 @@ private:
     // NVS namespace for persisted key material / session state (default
     // "storage" preserves single-vehicle backward compatibility).
     std::string storage_namespace_{"storage"};
+
+    // PINs/passwords for security commands (from config/secrets).
+    std::string valet_pin_;
+    std::string pin_to_drive_pin_;
+    std::string speed_limit_pin_;
+    std::string parental_pin_;
     
     // Polling intervals
     uint32_t vcsec_poll_interval_{10000};
@@ -319,6 +348,50 @@ protected:
 DEFINE_TESLA_SWITCH(TeslaChargingSwitch, set_charging_state)
 DEFINE_TESLA_SWITCH(TeslaSteeringWheelHeatSwitch, set_steering_wheel_heat)
 DEFINE_TESLA_SWITCH(TeslaSentryModeSwitch, set_sentry_mode)
+// Security controls (each uses a configured PIN internally)
+DEFINE_TESLA_SWITCH(TeslaValetModeSwitch, set_valet_mode)
+DEFINE_TESLA_SWITCH(TeslaPinToDriveSwitch, set_pin_to_drive_enabled)
+DEFINE_TESLA_SWITCH(TeslaSpeedLimitSwitch, set_speed_limit_active)
+DEFINE_TESLA_SWITCH(TeslaParentalControlsSwitch, set_parental_controls_active)
+
+// Auto seat climate switch - carries which seat it controls
+class TeslaAutoSeatClimateSwitch : public TeslaSwitchBase {
+public:
+    void set_seat_position(int seat_position) { seat_position_ = seat_position; }
+protected:
+    int seat_position_{0};
+    void write_state(bool state) override {
+        if (parent_) { parent_->set_auto_seat_climate(seat_position_, state); publish_state(state); }
+    }
+};
+
+// =============================================================================
+// Select classes - seat heater / cooler levels (Off/Low/Med/High)
+// =============================================================================
+
+class TeslaSelectBase : public select::Select {
+public:
+    void set_parent(TeslaBLEVehicle *parent) { parent_ = parent; }
+    void set_seat_position(int seat_position) { seat_position_ = seat_position; }
+protected:
+    TeslaBLEVehicle *parent_{nullptr};
+    int seat_position_{0};
+    // Map the selected option to a 0..3 level (Off/Low/Med/High).
+    int level_from_option_(const std::string &value) const {
+        auto idx = this->index_of(value);
+        return idx.has_value() ? static_cast<int>(idx.value()) : 0;
+    }
+};
+
+class TeslaSeatHeaterSelect : public TeslaSelectBase {
+protected:
+    void control(const std::string &value) override;
+};
+
+class TeslaSeatCoolerSelect : public TeslaSelectBase {
+protected:
+    void control(const std::string &value) override;
+};
 
 class TeslaChargingAmpsNumber : public number::Number {
 public:
@@ -329,6 +402,22 @@ protected:
 };
 
 class TeslaChargingLimitNumber : public number::Number {
+public:
+    void set_parent(TeslaBLEVehicle *parent) { parent_ = parent; }
+protected:
+    void control(float value) override;
+    TeslaBLEVehicle *parent_{nullptr};
+};
+
+class TeslaSpeedLimitNumber : public number::Number {
+public:
+    void set_parent(TeslaBLEVehicle *parent) { parent_ = parent; }
+protected:
+    void control(float value) override;
+    TeslaBLEVehicle *parent_{nullptr};
+};
+
+class TeslaParentalSpeedLimitNumber : public number::Number {
 public:
     void set_parent(TeslaBLEVehicle *parent) { parent_ = parent; }
 protected:
@@ -385,6 +474,14 @@ protected:
 };
 
 class TeslaChargePortDoorCover : public TeslaCoverBase {
+protected:
+    void control(const cover::CoverCall &call) override;
+};
+
+// Sunroof: OPEN -> open, CLOSE -> close, STOP -> vent
+class TeslaSunroofCover : public TeslaCoverBase {
+public:
+    cover::CoverTraits get_traits() override;
 protected:
     void control(const cover::CoverCall &call) override;
 };

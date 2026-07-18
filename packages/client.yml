@@ -27,6 +27,14 @@ tesla_ble_vehicle:
   infotainment_poll_interval_active: $infotainment_poll_interval_active # Data polling when charging/unlocked/user present (more responsive)
   infotainment_sleep_timeout: $infotainment_sleep_timeout  # How long to poll before allowing sleep
 
+  # PINs/passwords for the optional security controls. Uncomment and point at
+  # secrets to enable Valet Mode, PIN to Drive, Speed Limit and Parental
+  # Controls (these entities are disabled by default in Home Assistant).
+  # valet_pin: !secret tesla_valet_pin
+  # pin_to_drive_pin: !secret tesla_drive_pin
+  # speed_limit_pin: !secret tesla_speed_limit_pin
+  # parental_pin: !secret tesla_parental_pin
+
 # BLE sensors from the standard ble_client platform
 sensor:
   - platform: ble_client

@@ -6,5 +6,7 @@ esp32:
     type: esp-idf
     components:
       - name: tesla-ble
-        source: https://github.com/yoziru/tesla-ble.git
-        ref: v5.1.1
+        # Fork with additional command builders (seat heaters/coolers, auto seat
+        # climate, sunroof, valet, PIN-to-drive, speed limit, parental controls).
+        source: https://github.com/wolfson292/tesla-ble.git
+        ref: 42e99477e643904383129bb25d6681a595b9b910

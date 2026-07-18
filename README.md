@@ -34,6 +34,8 @@ Other boards? Copy one from `boards/` and set it with `BOARD=<your-board>`.
 - [x] Wake vehicle, set charging amps/limit, start/stop charging
 - [x] Sensors: asleep/awake, locked/unlocked, user presence, charge port, BLE signal, IEC 61851
 - [x] Charging sensors: battery level, charge rate, energy added, time to full, charger phases
+- [x] Comfort: heated steering, climate, seat heaters & coolers, auto seat climate, sunroof
+- [x] Security (PIN-gated): valet mode, PIN to drive, speed limit, parental controls
 
 ## Installation
 
@@ -129,6 +131,28 @@ Per-vehicle options:
 - **`storage_namespace`** (optional, default `storage`) — NVS namespace isolating this vehicle's private key, session keys and anti-replay counters. **Must be unique across vehicles** (max 15 characters). Keep the default `storage` for a vehicle that is already paired so it doesn't need re-pairing; give each additional vehicle its own value.
 
 Each vehicle is paired independently (tap its own key card in that car). The ESP32 must have enough BLE connection slots — `esp32_ble_tracker.max_connections` is set to `3` by default in `packages/project.yml`.
+
+### Comfort & security controls
+
+Additional controls are generated automatically (most are **disabled by default** in Home Assistant — enable the ones your car supports):
+
+- **Seat heaters / coolers** — `select` entities per front seat (Off / Low / Medium / High).
+- **Auto seat climate** — `switch` per front seat.
+- **Sunroof** — `cover` entity: open / close, and **stop = vent** (only some models have a powered sunroof).
+- **Security** — Valet Mode, PIN to Drive, Speed Limit (switch + mph number) and Parental Controls (switch + mph number).
+
+The security controls send a **PIN/password** with each command. Supply it via config (from secrets); without it the vehicle will reject the command:
+
+```yaml
+tesla_ble_vehicle:
+  # ...
+  valet_pin: !secret tesla_valet_pin
+  pin_to_drive_pin: !secret tesla_drive_pin
+  speed_limit_pin: !secret tesla_speed_limit_pin
+  parental_pin: !secret tesla_parental_pin
+```
+
+These commands require the `tesla-ble` library build referenced in `packages/board.yml`.
 
 ## Usage
 

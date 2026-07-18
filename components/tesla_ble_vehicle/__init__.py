@@ -1,6 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import ble_client, binary_sensor, button, switch, number, sensor, text_sensor, lock, cover, climate
+from esphome.components import ble_client, binary_sensor, button, switch, number, sensor, text_sensor, lock, cover, climate, select
 from esphome.const import (
     CONF_ACCURACY_DECIMALS,
     CONF_DEVICE_CLASS,
@@ -20,7 +20,7 @@ from esphome import automation
 
 CODEOWNERS = ["@yoziru"]
 DEPENDENCIES = ["ble_client"]
-AUTO_LOAD = ["binary_sensor", "button", "switch", "number", "sensor", "text_sensor", "lock", "cover", "climate"]
+AUTO_LOAD = ["binary_sensor", "button", "switch", "number", "sensor", "text_sensor", "lock", "cover", "climate", "select"]
 # Allow multiple vehicles to be controlled by a single device. Each entry is an
 # independent TeslaBLEVehicle instance bound to its own ble_client (one BLE
 # connection per vehicle) and its own NVS storage namespace.
@@ -45,6 +45,15 @@ TeslaUnlatchDriverDoorButton = tesla_ble_vehicle_ns.class_("TeslaUnlatchDriverDo
 TeslaChargingSwitch = tesla_ble_vehicle_ns.class_("TeslaChargingSwitch", switch.Switch)
 TeslaSteeringWheelHeatSwitch = tesla_ble_vehicle_ns.class_("TeslaSteeringWheelHeatSwitch", switch.Switch)
 TeslaSentryModeSwitch = tesla_ble_vehicle_ns.class_("TeslaSentryModeSwitch", switch.Switch)
+TeslaValetModeSwitch = tesla_ble_vehicle_ns.class_("TeslaValetModeSwitch", switch.Switch)
+TeslaPinToDriveSwitch = tesla_ble_vehicle_ns.class_("TeslaPinToDriveSwitch", switch.Switch)
+TeslaSpeedLimitSwitch = tesla_ble_vehicle_ns.class_("TeslaSpeedLimitSwitch", switch.Switch)
+TeslaParentalControlsSwitch = tesla_ble_vehicle_ns.class_("TeslaParentalControlsSwitch", switch.Switch)
+TeslaAutoSeatClimateSwitch = tesla_ble_vehicle_ns.class_("TeslaAutoSeatClimateSwitch", switch.Switch)
+
+# Custom select classes (seat heater/cooler levels)
+TeslaSeatHeaterSelect = tesla_ble_vehicle_ns.class_("TeslaSeatHeaterSelect", select.Select)
+TeslaSeatCoolerSelect = tesla_ble_vehicle_ns.class_("TeslaSeatCoolerSelect", select.Select)
 
 # Custom lock classes
 TeslaDoorsLock = tesla_ble_vehicle_ns.class_("TeslaDoorsLock", lock.Lock)
@@ -55,6 +64,7 @@ TeslaTrunkCover = tesla_ble_vehicle_ns.class_("TeslaTrunkCover", cover.Cover)
 TeslaFrunkCover = tesla_ble_vehicle_ns.class_("TeslaFrunkCover", cover.Cover)
 TeslaWindowsCover = tesla_ble_vehicle_ns.class_("TeslaWindowsCover", cover.Cover)
 TeslaChargePortDoorCover = tesla_ble_vehicle_ns.class_("TeslaChargePortDoorCover", cover.Cover)
+TeslaSunroofCover = tesla_ble_vehicle_ns.class_("TeslaSunroofCover", cover.Cover)
 
 # Custom climate class
 TeslaClimate = tesla_ble_vehicle_ns.class_("TeslaClimate", climate.Climate)
@@ -62,6 +72,8 @@ TeslaClimate = tesla_ble_vehicle_ns.class_("TeslaClimate", climate.Climate)
 # Custom number classes
 TeslaChargingAmpsNumber = tesla_ble_vehicle_ns.class_("TeslaChargingAmpsNumber", number.Number)
 TeslaChargingLimitNumber = tesla_ble_vehicle_ns.class_("TeslaChargingLimitNumber", number.Number)
+TeslaSpeedLimitNumber = tesla_ble_vehicle_ns.class_("TeslaSpeedLimitNumber", number.Number)
+TeslaParentalSpeedLimitNumber = tesla_ble_vehicle_ns.class_("TeslaParentalSpeedLimitNumber", number.Number)
 
 # Actions
 WakeAction = tesla_ble_vehicle_ns.class_("WakeAction", automation.Action)
@@ -82,6 +94,29 @@ CONF_ROLE = "role"
 CONF_STORAGE_NAMESPACE = "storage_namespace"
 # NVS namespace/key names are limited to 15 characters by ESP-IDF.
 NVS_NAME_MAX_LENGTH = 15
+
+# PINs/passwords for security commands (supplied via secrets).
+CONF_VALET_PIN = "valet_pin"
+CONF_PIN_TO_DRIVE_PIN = "pin_to_drive_pin"
+CONF_SPEED_LIMIT_PIN = "speed_limit_pin"
+CONF_PARENTAL_PIN = "parental_pin"
+
+# Seat heater/cooler level options (index maps to level 0..3 in C++)
+SEAT_LEVEL_OPTIONS = ["Off", "Low", "Medium", "High"]
+
+# Seat positions. Heaters use the proto oneof tag; coolers/auto-climate use the enum.
+SEAT_HEATERS = [
+    {"id": "seat_heater_front_left", "name": "Seat Heater Front Left", "position": 7, "icon": "mdi:car-seat-heater"},
+    {"id": "seat_heater_front_right", "name": "Seat Heater Front Right", "position": 8, "icon": "mdi:car-seat-heater"},
+]
+SEAT_COOLERS = [
+    {"id": "seat_cooler_front_left", "name": "Seat Cooler Front Left", "position": 1, "icon": "mdi:car-seat-cooler"},
+    {"id": "seat_cooler_front_right", "name": "Seat Cooler Front Right", "position": 2, "icon": "mdi:car-seat-cooler"},
+]
+AUTO_SEAT_CLIMATE = [
+    {"id": "auto_seat_climate_front_left", "name": "Auto Seat Climate Front Left", "position": 1, "icon": "mdi:car-seat"},
+    {"id": "auto_seat_climate_front_right", "name": "Auto Seat Climate Front Right", "position": 2, "icon": "mdi:car-seat"},
+]
 
 # Polling configuration constants
 CONF_VCSEC_POLL_INTERVAL = "vcsec_poll_interval"
@@ -194,6 +229,11 @@ SWITCHES = [
     {"id": "charging", "name": "Charger", "class": TeslaChargingSwitch, "setter": "set_charging_switch", "icon": "mdi:ev-station"},
     {"id": "steering_wheel_heat", "name": "Heated Steering", "class": TeslaSteeringWheelHeatSwitch, "setter": "set_steering_wheel_heat_switch", "icon": "mdi:steering"},
     {"id": "sentry_mode", "name": "Sentry Mode", "class": TeslaSentryModeSwitch, "setter": "set_sentry_mode_switch", "icon": "mdi:shield-car"},
+    # Security controls (write-only, use configured PINs). No state feedback.
+    {"id": "valet_mode", "name": "Valet Mode", "class": TeslaValetModeSwitch, "setter": None, "icon": "mdi:car-key", "disabled_by_default": True},
+    {"id": "pin_to_drive", "name": "PIN to Drive", "class": TeslaPinToDriveSwitch, "setter": None, "icon": "mdi:form-textbox-password", "disabled_by_default": True},
+    {"id": "speed_limit", "name": "Speed Limit", "class": TeslaSpeedLimitSwitch, "setter": None, "icon": "mdi:speedometer-slow", "disabled_by_default": True},
+    {"id": "parental_controls", "name": "Parental Controls", "class": TeslaParentalControlsSwitch, "setter": None, "icon": "mdi:account-child", "disabled_by_default": True},
 ]
 
 # Lock entities (combined sensor + control)
@@ -208,6 +248,8 @@ COVERS = [
     {"id": "frunk", "name": "Frunk", "class": TeslaFrunkCover, "setter": "set_frunk_cover", "icon": "mdi:car", "device_class": "door"},
     {"id": "windows", "name": "Windows", "class": TeslaWindowsCover, "setter": "set_windows_cover", "icon": "mdi:car-door", "device_class": "awning"},
     {"id": "charge_port_door", "name": "Charge Port Door", "class": TeslaChargePortDoorCover, "setter": "set_charge_port_door_cover", "icon": "mdi:ev-plug-tesla", "device_class": "door"},
+    # Sunroof (write-only): open/close, plus stop == vent. Only some models.
+    {"id": "sunroof_control", "name": "Sunroof", "class": TeslaSunroofCover, "setter": None, "icon": "mdi:car-select", "device_class": "window", "disabled_by_default": True},
 ]
 
 # Climate entity
@@ -241,6 +283,30 @@ NUMBERS = [
         "max": 100,
         "step": 1,
     },
+    {
+        "id": "speed_limit_mph",
+        "name": "Speed Limit",
+        "class": TeslaSpeedLimitNumber,
+        "setter": None,
+        "icon": "mdi:speedometer",
+        "unit": "mph",
+        "min": 50,
+        "max": 90,
+        "step": 1,
+        "disabled_by_default": True,
+    },
+    {
+        "id": "parental_speed_limit_mph",
+        "name": "Parental Speed Limit",
+        "class": TeslaParentalSpeedLimitNumber,
+        "setter": None,
+        "icon": "mdi:speedometer",
+        "unit": "mph",
+        "min": 50,
+        "max": 90,
+        "step": 1,
+        "disabled_by_default": True,
+    },
 ]
 
 # =============================================================================
@@ -261,6 +327,11 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_STORAGE_NAMESPACE, default="storage"): cv.All(
                 cv.string, cv.Length(min=1, max=NVS_NAME_MAX_LENGTH)
             ),
+            # PINs/passwords for security commands (max 15 chars, from secrets).
+            cv.Optional(CONF_VALET_PIN): cv.All(cv.string, cv.Length(max=15)),
+            cv.Optional(CONF_PIN_TO_DRIVE_PIN): cv.All(cv.string, cv.Length(max=15)),
+            cv.Optional(CONF_SPEED_LIMIT_PIN): cv.All(cv.string, cv.Length(max=15)),
+            cv.Optional(CONF_PARENTAL_PIN): cv.All(cv.string, cv.Length(max=15)),
             cv.Optional(CONF_CHARGING_AMPS_MAX, default=32): cv.int_range(min=1, max=48),
             cv.Optional(CONF_ROLE, default="DRIVER"): cv.enum(TESLA_ROLES, upper=True),
             # Polling intervals (in seconds)
@@ -483,6 +554,40 @@ async def create_climate_entity(var, definition, id_prefix, name_prefix):
     return clm
 
 
+async def create_seat_select(var, definition, cls, id_prefix, name_prefix):
+    """Create a seat heater/cooler select (Off/Low/Medium/High) for one seat."""
+    config = {
+        CONF_ID: cv.declare_id(cls)(f"{id_prefix}_{definition['id']}_select"),
+        CONF_NAME: name_prefix + definition["name"],
+        CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
+    }
+    if "icon" in definition:
+        config[CONF_ICON] = definition["icon"]
+
+    sel = cg.new_Pvariable(config[CONF_ID])
+    await select.register_select(sel, config, options=SEAT_LEVEL_OPTIONS)
+    cg.add(sel.set_parent(var))
+    cg.add(sel.set_seat_position(definition["position"]))
+    return sel
+
+
+async def create_auto_seat_switch(var, definition, id_prefix, name_prefix):
+    """Create an auto-seat-climate switch for one seat."""
+    config = {
+        CONF_ID: cv.declare_id(TeslaAutoSeatClimateSwitch)(f"{id_prefix}_{definition['id']}_switch"),
+        CONF_NAME: name_prefix + definition["name"],
+        CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
+        CONF_RESTORE_MODE: switch.RESTORE_MODES['RESTORE_DEFAULT_OFF'],
+    }
+    if "icon" in definition:
+        config[CONF_ICON] = definition["icon"]
+
+    sw = await switch.new_switch(config)
+    cg.add(sw.set_parent(var))
+    cg.add(sw.set_seat_position(definition["position"]))
+    return sw
+
+
 # =============================================================================
 # CODE GENERATION
 # =============================================================================
@@ -494,6 +599,16 @@ async def to_code(config):
 
     cg.add(var.set_vin(config[CONF_VIN]))
     cg.add(var.set_storage_namespace(config[CONF_STORAGE_NAMESPACE]))
+
+    # Optional PINs/passwords for security commands
+    if CONF_VALET_PIN in config:
+        cg.add(var.set_valet_pin(config[CONF_VALET_PIN]))
+    if CONF_PIN_TO_DRIVE_PIN in config:
+        cg.add(var.set_pin_to_drive_pin(config[CONF_PIN_TO_DRIVE_PIN]))
+    if CONF_SPEED_LIMIT_PIN in config:
+        cg.add(var.set_speed_limit_pin(config[CONF_SPEED_LIMIT_PIN]))
+    if CONF_PARENTAL_PIN in config:
+        cg.add(var.set_parental_pin(config[CONF_PARENTAL_PIN]))
 
     # Salt every generated entity's object ID with this vehicle's component ID so
     # multiple vehicles don't produce clashing C++ identifiers. When a friendly
@@ -547,6 +662,16 @@ async def to_code(config):
 
     # Climate - HVAC control
     await create_climate_entity(var, CLIMATE, id_prefix, name_prefix)
+
+    # Seat heater/cooler selects (Off/Low/Medium/High) per seat
+    for definition in SEAT_HEATERS:
+        await create_seat_select(var, definition, TeslaSeatHeaterSelect, id_prefix, name_prefix)
+    for definition in SEAT_COOLERS:
+        await create_seat_select(var, definition, TeslaSeatCoolerSelect, id_prefix, name_prefix)
+
+    # Auto seat climate switches per seat
+    for definition in AUTO_SEAT_CLIMATE:
+        await create_auto_seat_switch(var, definition, id_prefix, name_prefix)
 
 
 # =============================================================================
