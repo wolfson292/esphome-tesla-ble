@@ -4,6 +4,7 @@ from esphome.components import ble_client, binary_sensor, button, switch, number
 from esphome.const import (
     CONF_ACCURACY_DECIMALS,
     CONF_DEVICE_CLASS,
+    CONF_DEVICE_ID,
     CONF_DISABLED_BY_DEFAULT,
     CONF_ENTITY_CATEGORY,
     CONF_FORCE_UPDATE,
@@ -322,6 +323,8 @@ CONFIG_SCHEMA = (
             # (e.g. "Model 3 Battery") so multiple vehicles stay distinguishable
             # in Home Assistant.
             cv.Optional(CONF_NAME): cv.string,
+            # Optional sub-device (esphome: devices:) to group this vehicle's entities under.
+            cv.Optional(CONF_DEVICE_ID): cv.sub_device_id,
             # Per-vehicle NVS namespace. Must be unique across vehicles managed
             # by the same device.
             cv.Optional(CONF_STORAGE_NAMESPACE, default="storage"): cv.All(
@@ -357,11 +360,12 @@ def get_device_class_const(component_module, device_class_str):
     return getattr(component_module, f"DEVICE_CLASS_{device_class_str.upper()}", None)
 
 
-async def create_binary_sensor(var, definition, id_prefix, name_prefix):
+async def create_binary_sensor(var, definition, id_prefix, name_prefix, device_id):
     """Create a binary sensor and register with TeslaBLEVehicle using generic setter."""
     config = {
         CONF_ID: cv.declare_id(binary_sensor.BinarySensor)(f"{id_prefix}_{definition['id']}_sensor"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
     }
     if "icon" in definition:
@@ -377,11 +381,12 @@ async def create_binary_sensor(var, definition, id_prefix, name_prefix):
     return sens
 
 
-async def create_sensor(var, definition, id_prefix, name_prefix):
+async def create_sensor(var, definition, id_prefix, name_prefix, device_id):
     """Create a sensor and register with TeslaBLEVehicle using generic setter."""
     config = {
         CONF_ID: cv.declare_id(sensor.Sensor)(f"{id_prefix}_{definition['id']}_sensor"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
         CONF_FORCE_UPDATE: False,
     }
@@ -405,11 +410,12 @@ async def create_sensor(var, definition, id_prefix, name_prefix):
     return sens
 
 
-async def create_text_sensor(var, definition, id_prefix, name_prefix):
+async def create_text_sensor(var, definition, id_prefix, name_prefix, device_id):
     """Create a text sensor and register with TeslaBLEVehicle using generic setter."""
     config = {
         CONF_ID: cv.declare_id(text_sensor.TextSensor)(f"{id_prefix}_{definition['id']}_sensor"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
         CONF_FORCE_UPDATE: False,
     }
@@ -427,11 +433,12 @@ async def create_text_sensor(var, definition, id_prefix, name_prefix):
     return sens
 
 
-async def create_button(var, definition, id_prefix, name_prefix):
+async def create_button(var, definition, id_prefix, name_prefix, device_id):
     """Create a button and register with TeslaBLEVehicle."""
     config = {
         CONF_ID: cv.declare_id(definition["class"])(f"{id_prefix}_{definition['id']}_button"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
     }
     if "icon" in definition:
@@ -447,11 +454,12 @@ async def create_button(var, definition, id_prefix, name_prefix):
     return btn
 
 
-async def create_switch(var, definition, id_prefix, name_prefix):
+async def create_switch(var, definition, id_prefix, name_prefix, device_id):
     """Create a switch and register with TeslaBLEVehicle."""
     config = {
         CONF_ID: cv.declare_id(definition["class"])(f"{id_prefix}_{definition['id']}_switch"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
         CONF_RESTORE_MODE: switch.RESTORE_MODES['RESTORE_DEFAULT_OFF'],
     }
@@ -465,7 +473,7 @@ async def create_switch(var, definition, id_prefix, name_prefix):
     return sw
 
 
-async def create_number(var, definition, config, id_prefix, name_prefix):
+async def create_number(var, definition, config, id_prefix, name_prefix, device_id):
     """Create a number and register with TeslaBLEVehicle."""
     # Handle dynamic max value from config
     max_val = definition["max"]
@@ -475,6 +483,7 @@ async def create_number(var, definition, config, id_prefix, name_prefix):
     num_config = {
         CONF_ID: cv.declare_id(definition["class"])(f"{id_prefix}_{definition['id']}_number"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
         CONF_MODE: number.NUMBER_MODES['AUTO'],
     }
@@ -495,11 +504,12 @@ async def create_number(var, definition, config, id_prefix, name_prefix):
     return num
 
 
-async def create_lock(var, definition, id_prefix, name_prefix):
+async def create_lock(var, definition, id_prefix, name_prefix, device_id):
     """Create a lock and register with TeslaBLEVehicle."""
     config = {
         CONF_ID: cv.declare_id(definition["class"])(f"{id_prefix}_{definition['id']}_lock"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
     }
     if "icon" in definition:
@@ -513,11 +523,12 @@ async def create_lock(var, definition, id_prefix, name_prefix):
     return lck
 
 
-async def create_cover(var, definition, id_prefix, name_prefix):
+async def create_cover(var, definition, id_prefix, name_prefix, device_id):
     """Create a cover and register with TeslaBLEVehicle."""
     config = {
         CONF_ID: cv.declare_id(definition["class"])(f"{id_prefix}_{definition['id']}_cover"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
     }
     if "icon" in definition:
@@ -533,13 +544,14 @@ async def create_cover(var, definition, id_prefix, name_prefix):
     return cvr
 
 
-async def create_climate_entity(var, definition, id_prefix, name_prefix):
+async def create_climate_entity(var, definition, id_prefix, name_prefix, device_id):
     """Create a climate entity and register with TeslaBLEVehicle."""
     from esphome.components.climate import CONF_VISUAL
 
     config = {
         CONF_ID: cv.declare_id(definition["class"])(f"{id_prefix}_{definition['id']}_climate"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: False,
         # Visual settings for the climate entity UI
         CONF_VISUAL: {},
@@ -554,11 +566,12 @@ async def create_climate_entity(var, definition, id_prefix, name_prefix):
     return clm
 
 
-async def create_seat_select(var, definition, cls, id_prefix, name_prefix):
+async def create_seat_select(var, definition, cls, id_prefix, name_prefix, device_id):
     """Create a seat heater/cooler select (Off/Low/Medium/High) for one seat."""
     config = {
         CONF_ID: cv.declare_id(cls)(f"{id_prefix}_{definition['id']}_select"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
     }
     if "icon" in definition:
@@ -571,11 +584,12 @@ async def create_seat_select(var, definition, cls, id_prefix, name_prefix):
     return sel
 
 
-async def create_auto_seat_switch(var, definition, id_prefix, name_prefix):
+async def create_auto_seat_switch(var, definition, id_prefix, name_prefix, device_id):
     """Create an auto-seat-climate switch for one seat."""
     config = {
         CONF_ID: cv.declare_id(TeslaAutoSeatClimateSwitch)(f"{id_prefix}_{definition['id']}_switch"),
         CONF_NAME: name_prefix + definition["name"],
+        **({CONF_DEVICE_ID: device_id} if device_id else {}),
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
         CONF_RESTORE_MODE: switch.RESTORE_MODES['RESTORE_DEFAULT_OFF'],
     }
@@ -616,6 +630,7 @@ async def to_code(config):
     # stay distinguishable in Home Assistant.
     id_prefix = config[CONF_ID].id
     name_prefix = f"{config[CONF_NAME]} " if CONF_NAME in config else ""
+    device_id = config.get(CONF_DEVICE_ID)
 
     role = config[CONF_ROLE]
     charging_amps_max = config[CONF_CHARGING_AMPS_MAX]
@@ -633,45 +648,45 @@ async def to_code(config):
     
     # Create all sensors using data-driven approach with generic setters
     for definition in BINARY_SENSORS:
-        await create_binary_sensor(var, definition, id_prefix, name_prefix)
+        await create_binary_sensor(var, definition, id_prefix, name_prefix, device_id)
 
     for definition in SENSORS:
-        await create_sensor(var, definition, id_prefix, name_prefix)
+        await create_sensor(var, definition, id_prefix, name_prefix, device_id)
 
     for definition in TEXT_SENSORS:
-        await create_text_sensor(var, definition, id_prefix, name_prefix)
+        await create_text_sensor(var, definition, id_prefix, name_prefix, device_id)
 
     for definition in BUTTONS:
-        await create_button(var, definition, id_prefix, name_prefix)
+        await create_button(var, definition, id_prefix, name_prefix, device_id)
 
     # Switches - data-driven approach
     for definition in SWITCHES:
-        await create_switch(var, definition, id_prefix, name_prefix)
+        await create_switch(var, definition, id_prefix, name_prefix, device_id)
 
     # Numbers - data-driven approach
     for definition in NUMBERS:
-        await create_number(var, definition, config, id_prefix, name_prefix)
+        await create_number(var, definition, config, id_prefix, name_prefix, device_id)
 
     # Locks - combined entities for doors and charge port
     for definition in LOCKS:
-        await create_lock(var, definition, id_prefix, name_prefix)
+        await create_lock(var, definition, id_prefix, name_prefix, device_id)
 
     # Covers - combined entities for trunk, frunk, windows
     for definition in COVERS:
-        await create_cover(var, definition, id_prefix, name_prefix)
+        await create_cover(var, definition, id_prefix, name_prefix, device_id)
 
     # Climate - HVAC control
-    await create_climate_entity(var, CLIMATE, id_prefix, name_prefix)
+    await create_climate_entity(var, CLIMATE, id_prefix, name_prefix, device_id)
 
     # Seat heater/cooler selects (Off/Low/Medium/High) per seat
     for definition in SEAT_HEATERS:
-        await create_seat_select(var, definition, TeslaSeatHeaterSelect, id_prefix, name_prefix)
+        await create_seat_select(var, definition, TeslaSeatHeaterSelect, id_prefix, name_prefix, device_id)
     for definition in SEAT_COOLERS:
-        await create_seat_select(var, definition, TeslaSeatCoolerSelect, id_prefix, name_prefix)
+        await create_seat_select(var, definition, TeslaSeatCoolerSelect, id_prefix, name_prefix, device_id)
 
     # Auto seat climate switches per seat
     for definition in AUTO_SEAT_CLIMATE:
-        await create_auto_seat_switch(var, definition, id_prefix, name_prefix)
+        await create_auto_seat_switch(var, definition, id_prefix, name_prefix, device_id)
 
 
 # =============================================================================

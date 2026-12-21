@@ -202,9 +202,8 @@ void TeslaBLEVehicle::update() {
                          state_manager_->is_user_present() ||
                          state_manager_->is_unlocked();
 
-  // Infotainment polling with WAKE_IF_NEEDED keeps the car awake, preventing
-  // VCSEC from ever reporting ASLEEP. After infotainment_sleep_timeout_ of idle
-  // time, use NO_WAKE_SKIP to let the car naturally fall asleep.
+  // Frequent infotainment polling keeps an awake car from sleeping, so after
+  // infotainment_sleep_timeout_ of idle time poll only at that interval.
   if (is_asleep || is_active) {
     last_awake_idle_start_ = now;
   } else if (last_awake_idle_start_ == 0) {
@@ -222,9 +221,7 @@ void TeslaBLEVehicle::update() {
 
   if (now - last_infotainment_poll_ >= infotainment_interval) {
     ESP_LOGI(TAG, "Polling Infotainment");
-    auto policy = effective_asleep ? TeslaBLE::WakePolicy::NO_WAKE_SKIP
-                                   : TeslaBLE::WakePolicy::WAKE_IF_NEEDED;
-    vehicle_->infotainment_poll(policy);
+    vehicle_->infotainment_poll(TeslaBLE::WakePolicy::NO_WAKE_SKIP);
     last_infotainment_poll_ = now;
   }
 }
@@ -1124,7 +1121,10 @@ void TeslaBLEVehicle::handle_connection_established() {
     vehicle_->set_connected(true);
     ESP_LOGI(TAG, "Connection established - triggering initial polls");
     vehicle_->vcsec_poll();
-    vehicle_->infotainment_poll(TeslaBLE::WakePolicy::WAKE_IF_NEEDED);
+    // Only the first connection after boot may wake the car.
+    vehicle_->infotainment_poll(boot_wake_done_ ? TeslaBLE::WakePolicy::NO_WAKE_SKIP
+                                                : TeslaBLE::WakePolicy::WAKE_IF_NEEDED);
+    boot_wake_done_ = true;
     last_vcsec_poll_ = millis();
     last_infotainment_poll_ = millis();
     last_awake_idle_start_ = 0;

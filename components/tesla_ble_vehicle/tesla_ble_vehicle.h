@@ -228,6 +228,7 @@ private:
     uint32_t last_vcsec_poll_{0};
     uint32_t last_infotainment_poll_{0};
     uint32_t last_awake_idle_start_{0};
+    bool boot_wake_done_{false};
 
     // BLE state
     espbt::ESPBTUUID service_uuid_;
