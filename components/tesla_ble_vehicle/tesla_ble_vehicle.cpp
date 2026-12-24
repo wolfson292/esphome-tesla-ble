@@ -69,10 +69,10 @@ void TeslaBLEVehicle::initialize_managers() {
   ESP_LOGD(TAG, "Initializing components...");
 
   ble_adapter_ = std::make_shared<BleAdapterImpl>(this);
-  storage_adapter_ = std::make_shared<StorageAdapterImpl>();
+  storage_adapter_ = std::make_shared<StorageAdapterImpl>(storage_namespace_);
 
   if (!storage_adapter_->initialize()) {
-    ESP_LOGE(TAG, "Failed to initialize storage adapter");
+    ESP_LOGE(TAG, "Failed to initialize storage adapter (namespace '%s')", storage_namespace_.c_str());
   }
 
   TeslaBLE::set_log_callback(tesla_ble_log_callback);
@@ -240,6 +240,7 @@ void TeslaBLEVehicle::dump_config() {
   ESP_LOGCONFIG(TAG, "Tesla BLE Vehicle:");
   ESP_LOGCONFIG(TAG, "  VIN: %s", vin_.empty() ? "Not set" : vin_.c_str());
   ESP_LOGCONFIG(TAG, "  Role: %s", role_.c_str());
+  ESP_LOGCONFIG(TAG, "  Storage namespace: %s", storage_namespace_.c_str());
   ESP_LOGCONFIG(TAG, "  Max Charging Amps: %d",
                 state_manager_.get_charging_amps_max());
   ESP_LOGCONFIG(TAG, "  Polling: VCSEC=%" PRIu32 "ms, Awake=%" PRIu32
@@ -850,6 +851,46 @@ void TeslaBLEVehicle::vent_windows() {
 void TeslaBLEVehicle::close_windows() {
   ESP_LOGI(TAG, "Close windows requested");
   track("Close Windows", [this](auto cb) { vehicle_->close_windows(std::move(cb)); });
+}
+
+// =============================================================================
+// Security controls (Infotainment)
+// =============================================================================
+
+void TeslaBLEVehicle::set_valet_mode(bool enable, std::function<void(bool)> on_result) {
+  ESP_LOGI(TAG, "Valet Mode %s requested", enable ? "ON" : "OFF");
+  track(enable ? "Valet Mode On" : "Valet Mode Off",
+        [this, enable](auto cb) { vehicle_->set_valet_mode(enable, valet_pin_, std::move(cb)); }, std::move(on_result));
+}
+
+void TeslaBLEVehicle::set_pin_to_drive(bool enable, std::function<void(bool)> on_result) {
+  ESP_LOGI(TAG, "PIN to Drive %s requested", enable ? "ON" : "OFF");
+  track(enable ? "PIN to Drive On" : "PIN to Drive Off",
+        [this, enable](auto cb) { vehicle_->set_pin_to_drive(enable, pin_to_drive_pin_, std::move(cb)); }, std::move(on_result));
+}
+
+void TeslaBLEVehicle::set_speed_limit_mode(bool enable, std::function<void(bool)> on_result) {
+  ESP_LOGI(TAG, "Speed Limit %s requested", enable ? "ON" : "OFF");
+  track(enable ? "Speed Limit On" : "Speed Limit Off",
+        [this, enable](auto cb) { vehicle_->set_speed_limit_mode(enable, speed_limit_pin_, std::move(cb)); }, std::move(on_result));
+}
+
+void TeslaBLEVehicle::set_parental_controls(bool enable, std::function<void(bool)> on_result) {
+  ESP_LOGI(TAG, "Parental Controls %s requested", enable ? "ON" : "OFF");
+  track(enable ? "Parental Controls On" : "Parental Controls Off",
+        [this, enable](auto cb) { vehicle_->set_parental_controls(enable, parental_pin_, std::move(cb)); }, std::move(on_result));
+}
+
+void TeslaBLEVehicle::set_speed_limit(float mph, std::function<void(bool)> on_result) {
+  ESP_LOGI(TAG, "Set Speed Limit %.0f mph requested", mph);
+  track("Set Speed Limit", [this, mph](auto cb) { vehicle_->set_speed_limit(mph, std::move(cb)); },
+        std::move(on_result));
+}
+
+void TeslaBLEVehicle::set_parental_speed_limit(float mph, std::function<void(bool)> on_result) {
+  ESP_LOGI(TAG, "Set Parental Speed Limit %.0f mph requested", mph);
+  track("Set Parental Speed Limit", [this, mph](auto cb) { vehicle_->set_parental_controls_speed_limit(mph, std::move(cb)); },
+        std::move(on_result));
 }
 
 // =============================================================================

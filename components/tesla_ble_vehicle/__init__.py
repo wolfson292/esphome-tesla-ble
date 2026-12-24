@@ -1,5 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
+import esphome.final_validate as fv
 from esphome import automation
 from esphome.components import (
     binary_sensor,
@@ -18,6 +19,7 @@ from esphome.components import (
 from esphome.const import (
     CONF_ACCURACY_DECIMALS,
     CONF_DEVICE_CLASS,
+    CONF_DEVICE_ID,
     CONF_DISABLED_BY_DEFAULT,
     CONF_ENTITY_CATEGORY,
     CONF_FORCE_UPDATE,
@@ -32,10 +34,14 @@ from esphome.const import (
 from esphome.const import (
     __version__ as ESPHOME_VERSION,
 )
+from esphome.core import CORE
 
 CODEOWNERS = ["@yoziru"]
 DEPENDENCIES = ["ble_client"]
 AUTO_LOAD = ["binary_sensor", "button", "switch", "number", "sensor", "text_sensor", "lock", "cover", "climate", "select"]
+# Each entry is one vehicle with its own ble_client and NVS storage namespace.
+MULTI_CONF = True
+DOMAIN = "tesla_ble_vehicle"
 
 tesla_ble_vehicle_ns = cg.esphome_ns.namespace("tesla_ble_vehicle")
 TeslaBLEVehicle = tesla_ble_vehicle_ns.class_(
@@ -58,6 +64,10 @@ TeslaUnlatchDriverDoorButton = tesla_ble_vehicle_ns.class_("TeslaUnlatchDriverDo
 TeslaChargingSwitch = tesla_ble_vehicle_ns.class_("TeslaChargingSwitch", switch.Switch)
 TeslaSteeringWheelHeatSwitch = tesla_ble_vehicle_ns.class_("TeslaSteeringWheelHeatSwitch", switch.Switch)
 TeslaSentryModeSwitch = tesla_ble_vehicle_ns.class_("TeslaSentryModeSwitch", switch.Switch)
+TeslaValetModeSwitch = tesla_ble_vehicle_ns.class_("TeslaValetModeSwitch", switch.Switch)
+TeslaPinToDriveSwitch = tesla_ble_vehicle_ns.class_("TeslaPinToDriveSwitch", switch.Switch)
+TeslaSpeedLimitSwitch = tesla_ble_vehicle_ns.class_("TeslaSpeedLimitSwitch", switch.Switch)
+TeslaParentalControlsSwitch = tesla_ble_vehicle_ns.class_("TeslaParentalControlsSwitch", switch.Switch)
 
 # Custom lock classes
 TeslaDoorsLock = tesla_ble_vehicle_ns.class_("TeslaDoorsLock", lock.Lock)
@@ -81,6 +91,8 @@ TeslaClimate = tesla_ble_vehicle_ns.class_("TeslaClimate", climate.Climate)
 # Custom number classes
 TeslaChargingAmpsNumber = tesla_ble_vehicle_ns.class_("TeslaChargingAmpsNumber", number.Number)
 TeslaChargingLimitNumber = tesla_ble_vehicle_ns.class_("TeslaChargingLimitNumber", number.Number)
+TeslaSpeedLimitNumber = tesla_ble_vehicle_ns.class_("TeslaSpeedLimitNumber", number.Number)
+TeslaParentalSpeedLimitNumber = tesla_ble_vehicle_ns.class_("TeslaParentalSpeedLimitNumber", number.Number)
 
 # Actions
 WakeAction = tesla_ble_vehicle_ns.class_("WakeAction", automation.Action)
@@ -96,6 +108,13 @@ CONF_VIN = "vin"
 CONF_CHARGING_AMPS_MAX = "charging_amps_max"
 DEFAULT_CHARGING_AMPS_MAX = 32
 CONF_ROLE = "role"
+CONF_STORAGE_NAMESPACE = "storage_namespace"
+DEFAULT_STORAGE_NAMESPACE = "storage"
+NVS_NAMESPACE_MAX_LENGTH = 15  # ESP-IDF limit
+
+# PINs sent with the security commands; each maps to a set_<key>() setter.
+PIN_KEYS = ("valet_pin", "pin_to_drive_pin", "speed_limit_pin", "parental_pin")
+PIN_MAX_LENGTH = 15  # tesla-ble limit
 
 # Polling configuration constants
 CONF_VCSEC_POLL_INTERVAL = "vcsec_poll_interval"
@@ -209,6 +228,11 @@ SWITCHES = [
     {"id": "charging", "name": "Charger", "class": TeslaChargingSwitch, "setter": "set_charging_switch", "icon": "mdi:ev-station"},
     {"id": "steering_wheel_heat", "name": "Heated Steering", "class": TeslaSteeringWheelHeatSwitch, "setter": "set_steering_wheel_heat_switch", "icon": "mdi:steering"},
     {"id": "sentry_mode", "name": "Sentry Mode", "class": TeslaSentryModeSwitch, "setter": "set_sentry_mode_switch", "icon": "mdi:shield-car"},
+    # Security controls. The state is the last command the vehicle accepted, not telemetry.
+    {"id": "valet_mode", "name": "Valet Mode", "class": TeslaValetModeSwitch, "setter": None, "icon": "mdi:car-key", "disabled_by_default": True},
+    {"id": "pin_to_drive", "name": "PIN to Drive", "class": TeslaPinToDriveSwitch, "setter": None, "icon": "mdi:form-textbox-password", "disabled_by_default": True},
+    {"id": "speed_limit", "name": "Speed Limit", "class": TeslaSpeedLimitSwitch, "setter": None, "icon": "mdi:speedometer-slow", "disabled_by_default": True},
+    {"id": "parental_controls", "name": "Parental Controls", "class": TeslaParentalControlsSwitch, "setter": None, "icon": "mdi:account-child", "disabled_by_default": True},
 ]
 
 # Lock entities (combined sensor + control)
@@ -316,6 +340,30 @@ NUMBERS = [
         "max": 100,
         "step": 1,
     },
+    {
+        "id": "speed_limit_mph",
+        "name": "Speed Limit",
+        "class": TeslaSpeedLimitNumber,
+        "setter": None,
+        "icon": "mdi:speedometer",
+        "unit": "mph",
+        "min": 50,
+        "max": 90,
+        "step": 1,
+        "disabled_by_default": True,
+    },
+    {
+        "id": "parental_speed_limit_mph",
+        "name": "Parental Speed Limit",
+        "class": TeslaParentalSpeedLimitNumber,
+        "setter": None,
+        "icon": "mdi:speedometer",
+        "unit": "mph",
+        "min": 50,
+        "max": 90,
+        "step": 1,
+        "disabled_by_default": True,
+    },
 ]
 
 # =============================================================================
@@ -327,6 +375,15 @@ CONFIG_SCHEMA = (
         {
             cv.GenerateID(CONF_ID): cv.declare_id(TeslaBLEVehicle),
             cv.Required(CONF_VIN): cv.string,
+            # Prefixes every entity name, e.g. "Model 3 Battery".
+            cv.Optional(CONF_NAME): cv.string,
+            # Groups this vehicle's entities under an ESPHome sub-device.
+            cv.Optional(CONF_DEVICE_ID): cv.sub_device_id,
+            # Holds this vehicle's keys and sessions; must differ between vehicles.
+            cv.Optional(CONF_STORAGE_NAMESPACE, default=DEFAULT_STORAGE_NAMESPACE): cv.All(
+                cv.string, cv.Length(min=1, max=NVS_NAMESPACE_MAX_LENGTH)
+            ),
+            **{cv.Optional(key): cv.All(cv.string, cv.Length(max=PIN_MAX_LENGTH)) for key in PIN_KEYS},
             cv.Optional(CONF_CHARGING_AMPS_MAX, default=DEFAULT_CHARGING_AMPS_MAX): cv.int_range(min=1, max=48),
             # C++ start_pairing() maps these roles to Keys_Role_* enums.
             cv.Optional("charger_power"): sensor.sensor_schema(),
@@ -343,9 +400,37 @@ CONFIG_SCHEMA = (
 )
 
 
+def _final_validate(config):
+    # Sharing a namespace makes vehicles overwrite each other's private key.
+    vehicles = fv.full_config.get()[DOMAIN]
+    namespaces = [vehicle[CONF_STORAGE_NAMESPACE] for vehicle in vehicles]
+    if namespaces.count(config[CONF_STORAGE_NAMESPACE]) > 1:
+        raise cv.Invalid(
+            f"'{config[CONF_STORAGE_NAMESPACE]}' is used by more than one vehicle; give each its own {CONF_STORAGE_NAMESPACE}",
+            path=[CONF_STORAGE_NAMESPACE],
+        )
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
 # =============================================================================
 # HELPER FUNCTIONS
 # =============================================================================
+
+def _for_vehicle(definition, config):
+    """Return the definition with this vehicle's name prefix, ID prefix and sub-device."""
+    result = dict(definition)
+    if CONF_NAME in config:
+        result["name"] = f"{config[CONF_NAME]} {definition['name']}"
+    if CONF_DEVICE_ID in config:
+        result[CONF_DEVICE_ID] = config[CONF_DEVICE_ID]
+    # A single vehicle keeps the documented tesla_* IDs; several need distinct ones.
+    if len(CORE.config[DOMAIN]) > 1:
+        result["id_prefix"] = config[CONF_ID].id
+    return result
+
 
 def get_device_class_const(component_module, device_class_str):
     """Convert device class string to the actual constant."""
@@ -356,7 +441,7 @@ def get_device_class_const(component_module, device_class_str):
 
 def _base_config(definition, id_type, suffix):
     config = {
-        CONF_ID: cv.declare_id(id_type)(f"tesla_{definition['id']}_{suffix}"),
+        CONF_ID: cv.declare_id(id_type)(f"{definition.get('id_prefix', 'tesla')}_{definition['id']}_{suffix}"),
         CONF_NAME: definition["name"],
         CONF_DISABLED_BY_DEFAULT: definition.get("disabled_by_default", False),
     }
@@ -364,6 +449,8 @@ def _base_config(definition, id_type, suffix):
         config[CONF_ICON] = definition["icon"]
     if definition.get("entity_category") == "diagnostic":
         config[CONF_ENTITY_CATEGORY] = ENTITY_CATEGORY_DIAGNOSTIC
+    if CONF_DEVICE_ID in definition:
+        config[CONF_DEVICE_ID] = definition[CONF_DEVICE_ID]
     return config
 
 
@@ -512,6 +599,10 @@ async def to_code(config):
         esp32.require_mbedtls_tls()
 
     cg.add(var.set_vin(config[CONF_VIN]))
+    cg.add(var.set_storage_namespace(config[CONF_STORAGE_NAMESPACE]))
+    for key in PIN_KEYS:
+        if key in config:
+            cg.add(getattr(var, f"set_{key}")(config[key]))
     
     role = config[CONF_ROLE]
     charging_amps_max = config[CONF_CHARGING_AMPS_MAX]
@@ -538,16 +629,16 @@ async def to_code(config):
         (COVERS, create_cover),
         (SELECTS, create_select),
     ):
-        for definition in creators[0]:
+        for definition in (_for_vehicle(entry, config) for entry in creators[0]):
             if creators[1] is create_sensor and definition["id"] == "charger_power":
                 await create_sensor(var, definition, config.get("charger_power"))
             else:
                 await creators[1](var, definition)
 
     for definition in NUMBERS:
-        await create_number(var, definition, config)
+        await create_number(var, _for_vehicle(definition, config), config)
 
-    await create_climate_entity(var, CLIMATE)
+    await create_climate_entity(var, _for_vehicle(CLIMATE, config))
 
 
 # =============================================================================

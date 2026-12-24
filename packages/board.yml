@@ -10,9 +10,10 @@ esp32:
   framework:
     version: ${esp_idf_version}
     components:
-      # Requires tesla-ble v6.4.0+ for bounded awake probes.
+      # tesla-ble v6.7.0 plus the security commands (valet, PIN to Drive, speed
+      # limit, parental controls), which upstream does not have.
       # For local development against a checkout, replace source/ref with:
       #   path: /path/to/tesla-ble
       - name: tesla-ble
-        source: https://github.com/yoziru/tesla-ble.git
-        ref: v6.7.0
+        source: https://github.com/wolfson292/tesla-ble.git
+        ref: c5406a5630ee511338d50a717a8bacd47b49fa95

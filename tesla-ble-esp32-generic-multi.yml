@@ -1,0 +1,10 @@
+external_components: !include packages/external_components.yml
+
+packages:
+  base: !include packages/base.yml
+  device_base: !include boards/esp32-generic.yml
+  client: !include packages/client-multi.yml
+
+# Multi-vehicle example: controls up to 3 Tesla vehicles from one ESP32.
+# See packages/client-multi.yml for per-vehicle configuration and
+# secrets.yaml.example for the required secrets.

@@ -42,6 +42,8 @@ The generic package targets the classic ESP32 (`esp32dev`). Do not use it for ES
 - [x] Charging sensors: battery level, charge rate, energy added, time to full, charger phases
 - [x] Software update: status and version sensors, install and cancel buttons (polled every 5th infotainment cycle)
 - [x] Climate controls: per-seat climate, cabin overheat protection and temperature, steering heat mode, sunroof position cover
+- [x] Security controls: valet mode, PIN to Drive, speed limit, parental controls
+- [x] Several vehicles on one device
 
 **Charger Power Estimated** uses shared phase detection when available, otherwise
 reported power. **Charger Phases** stays raw; **Charger Effective Phases** is
@@ -224,6 +226,55 @@ Without activity, polling returns to the sleep-timeout cadence. Startup begins
 backed off; fresh charging observations can take over the active cadence.
 
 Successful controls refresh the affected state after 1.5 seconds. Repeated controls coalesce that refresh; it does not wake a sleeping car and is cancelled on disconnect.
+
+### Multiple vehicles
+
+A single device can control multiple Tesla vehicles (up to ~3 on an ESP32, limited by simultaneous BLE connections). Declare `tesla_ble_vehicle` as a list, giving each vehicle its own `ble_client` and — importantly — a **unique `storage_namespace`** so their keys and session counters don't collide in flash. See [`tesla-ble-esp32-generic-multi.yml`](tesla-ble-esp32-generic-multi.yml) and [`packages/client-multi.yml`](packages/client-multi.yml) for a complete example.
+
+```yaml
+ble_client:
+  - mac_address: !secret ble_mac_address    # vehicle 1
+    id: ble_tesla_1
+  - mac_address: !secret ble_mac_address_2  # vehicle 2
+    id: ble_tesla_2
+
+tesla_ble_vehicle:
+  - id: tesla_vehicle_1
+    ble_client_id: ble_tesla_1
+    vin: !secret tesla_vin
+    name: "Model 3"            # prefixes every entity name -> "Model 3 Battery"
+    # storage_namespace defaults to "storage" (keep it for an already-paired car)
+  - id: tesla_vehicle_2
+    ble_client_id: ble_tesla_2
+    vin: !secret tesla_vin_2
+    name: "Model Y"
+    storage_namespace: tesla_car2  # MUST be unique per vehicle (max 15 chars)
+```
+
+Per-vehicle options:
+
+- **`name`** (optional) — friendly label prefixed onto every entity name so vehicles stay distinct in Home Assistant.
+- **`device_id`** (optional) — ESPHome sub-device (`esphome: devices:`) to group this vehicle's entities under.
+- **`storage_namespace`** (optional, default `storage`) — NVS namespace isolating this vehicle's private key, session keys and anti-replay counters. **Must be unique across vehicles** (max 15 characters). Keep the default `storage` for a vehicle that is already paired so it doesn't need re-pairing; give each additional vehicle its own value.
+
+Each vehicle is paired independently (tap its own key card in that car). ESPHome allows three BLE connections by default; raise `esp32_ble: max_connections` if the device needs more.
+
+With more than one vehicle, generated IDs start with the vehicle's `id` instead of `tesla_` (for example `tesla_vehicle_1_charger_power_sensor`).
+
+### Security controls
+
+Valet Mode, PIN to Drive, Speed Limit and Parental Controls are created **disabled by default** in Home Assistant. Each command sends the matching PIN from the configuration:
+
+```yaml
+tesla_ble_vehicle:
+  # ...
+  valet_pin: !secret tesla_valet_pin
+  pin_to_drive_pin: !secret tesla_drive_pin
+  speed_limit_pin: !secret tesla_speed_limit_pin
+  parental_pin: !secret tesla_parental_pin
+```
+
+Their state is the last command the vehicle accepted, not a reading from the vehicle, so changes made in the car or the Tesla app do not show. These commands need the `tesla-ble` build referenced in `packages/board.yml`.
 
 ## Usage
 

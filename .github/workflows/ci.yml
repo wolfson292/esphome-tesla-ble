@@ -17,8 +17,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: yoziru/tesla-ble
-          ref: v6.7.0
+          repository: wolfson292/tesla-ble
+          ref: c5406a5630ee511338d50a717a8bacd47b49fa95
           path: tesla-ble-library
       - name: Run tests
         env:
@@ -44,6 +44,7 @@ jobs:
       matrix:
         file:
           - tesla-ble-esp32-generic.yml
+          - tesla-ble-esp32-generic-multi.yml
           - tesla-ble-m5stack-atoms3.yml
           - tesla-ble-m5stack-nanoc6.yml
           - tests/charging_freshness.yml

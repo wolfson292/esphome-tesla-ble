@@ -118,6 +118,47 @@ static void command_outcomes() {
   }
 }
 
+template<typename Entity, typename Value>
+static void check_confirmed(Fixture &f, OperationOutcome outcome, Entity &entity, Value value,
+                            const char *name) {
+  CHECK(entity.published.empty());
+  CHECK(!f.queue().empty() && f.queue().front()->name == name);
+  f.complete(outcome);
+  CHECK(entity.published.size() == (outcome == OperationOutcome::SUCCESS ? 1 : 0));
+  if (outcome == OperationOutcome::SUCCESS) CHECK(entity.state == value);
+}
+
+static void security_controls_publish_only_when_accepted() {
+  for (auto outcome : {OperationOutcome::SUCCESS, OperationOutcome::SKIPPED, OperationOutcome::FAILED}) {
+    Fixture f;
+    TeslaValetModeSwitch valet;
+    TeslaPinToDriveSwitch drive;
+    TeslaSpeedLimitSwitch speed;
+    TeslaParentalControlsSwitch parental;
+    TeslaSpeedLimitNumber speed_mph;
+    TeslaParentalSpeedLimitNumber parental_mph;
+    valet.set_parent(&f.component);
+    drive.set_parent(&f.component);
+    speed.set_parent(&f.component);
+    parental.set_parent(&f.component);
+    speed_mph.set_parent(&f.component);
+    parental_mph.set_parent(&f.component);
+    f.component.set_valet_pin("1234");
+    valet.write_state(true);
+    check_confirmed(f, outcome, valet, true, "Valet Mode On");
+    drive.write_state(true);
+    check_confirmed(f, outcome, drive, true, "PIN to Drive On");
+    speed.write_state(true);
+    check_confirmed(f, outcome, speed, true, "Speed Limit On");
+    parental.write_state(true);
+    check_confirmed(f, outcome, parental, true, "Parental Controls On");
+    speed_mph.control(65);
+    check_confirmed(f, outcome, speed_mph, 65.0f, "Set Speed Limit");
+    parental_mph.control(70);
+    check_confirmed(f, outcome, parental_mph, 70.0f, "Set Parental Speed Limit");
+  }
+}
+
 static void warnings_and_pairing() {
   Fixture f;
   f.component.set_charging_limit(80);
@@ -305,6 +346,7 @@ static void charge_port_edges() {
 
 int main() {
   command_outcomes();
+  security_controls_publish_only_when_accepted();
   warnings_and_pairing();
   awake_probe_lifecycle();
   active_observations_expire();

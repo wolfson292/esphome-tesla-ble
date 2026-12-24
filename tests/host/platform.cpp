@@ -10,7 +10,8 @@ bool BleAdapterImpl::write(const std::vector<uint8_t> &) { return true; }
 void BleAdapterImpl::process_write_queue() {}
 void BleAdapterImpl::clear_queues() {}
 
-StorageAdapterImpl::StorageAdapterImpl() : storage_handle_(0), initialized_(false) {}
+StorageAdapterImpl::StorageAdapterImpl(std::string nvs_namespace)
+    : nvs_namespace_(std::move(nvs_namespace)), storage_handle_(0), initialized_(false) {}
 StorageAdapterImpl::~StorageAdapterImpl() = default;
 bool StorageAdapterImpl::initialize() { initialized_ = true; return true; }
 bool StorageAdapterImpl::load(const std::string &, std::vector<uint8_t> &) { return false; }

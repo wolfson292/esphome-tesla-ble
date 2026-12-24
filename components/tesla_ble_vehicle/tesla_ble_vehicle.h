@@ -77,6 +77,11 @@ public:
     void set_vin(const char *vin);
     void set_role(const std::string &role);
     void set_charging_amps_max(int amps_max);
+    void set_storage_namespace(const std::string &nvs_namespace) { storage_namespace_ = nvs_namespace; }
+    void set_valet_pin(const std::string &pin) { valet_pin_ = pin; }
+    void set_pin_to_drive_pin(const std::string &pin) { pin_to_drive_pin_ = pin; }
+    void set_speed_limit_pin(const std::string &pin) { speed_limit_pin_ = pin; }
+    void set_parental_pin(const std::string &pin) { parental_pin_ = pin; }
     
     // Polling interval setters
     void set_vcsec_poll_interval(uint32_t interval_ms);
@@ -172,6 +177,15 @@ public:
     void set_sentry_mode(bool enable);
     void vent_windows();
     void close_windows();
+
+    // Security controls (Infotainment), sent with the configured PINs.
+    // `on_result` receives whether the vehicle accepted the command.
+    void set_valet_mode(bool enable, std::function<void(bool)> on_result);
+    void set_pin_to_drive(bool enable, std::function<void(bool)> on_result);
+    void set_speed_limit_mode(bool enable, std::function<void(bool)> on_result);
+    void set_speed_limit(float mph, std::function<void(bool)> on_result);
+    void set_parental_controls(bool enable, std::function<void(bool)> on_result);
+    void set_parental_speed_limit(float mph, std::function<void(bool)> on_result);
     
     // Command tracking sensors
     void set_last_command_text_sensor(text_sensor::TextSensor *sensor) { last_command_sensor_ = sensor; }
@@ -202,6 +216,11 @@ private:
     // Configuration
     std::string vin_;
     std::string role_;
+    std::string storage_namespace_{"storage"};
+    std::string valet_pin_;
+    std::string pin_to_drive_pin_;
+    std::string speed_limit_pin_;
+    std::string parental_pin_;
     
     // Polling intervals
     uint32_t vcsec_poll_interval_{10000};
@@ -304,6 +323,31 @@ using TeslaSwitchBase = WithParent<switch_::Switch>;
 DEFINE_TESLA_SWITCH(TeslaChargingSwitch, set_charging_state)
 DEFINE_TESLA_SWITCH(TeslaSteeringWheelHeatSwitch, set_steering_wheel_heat)
 DEFINE_TESLA_SWITCH(TeslaSentryModeSwitch, set_sentry_mode)
+
+// Switches and numbers without telemetry: publish the value once the vehicle accepts it.
+#define DEFINE_TESLA_CONFIRMED_SWITCH(ClassName, ParentMethod) \
+    class ClassName : public TeslaSwitchBase { \
+    protected: \
+        void write_state(bool state) override { \
+            if (parent_) parent_->ParentMethod(state, [this, state](bool ok) { if (ok) publish_state(state); }); \
+        } \
+    };
+
+DEFINE_TESLA_CONFIRMED_SWITCH(TeslaValetModeSwitch, set_valet_mode)
+DEFINE_TESLA_CONFIRMED_SWITCH(TeslaPinToDriveSwitch, set_pin_to_drive)
+DEFINE_TESLA_CONFIRMED_SWITCH(TeslaSpeedLimitSwitch, set_speed_limit_mode)
+DEFINE_TESLA_CONFIRMED_SWITCH(TeslaParentalControlsSwitch, set_parental_controls)
+
+#define DEFINE_TESLA_CONFIRMED_NUMBER(ClassName, ParentMethod) \
+    class ClassName : public WithParent<number::Number> { \
+    protected: \
+        void control(float value) override { \
+            if (parent_) parent_->ParentMethod(value, [this, value](bool ok) { if (ok) publish_state(value); }); \
+        } \
+    };
+
+DEFINE_TESLA_CONFIRMED_NUMBER(TeslaSpeedLimitNumber, set_speed_limit)
+DEFINE_TESLA_CONFIRMED_NUMBER(TeslaParentalSpeedLimitNumber, set_parental_speed_limit)
 
 class TeslaChargingAmpsNumber : public WithParent<number::Number> {
 protected:

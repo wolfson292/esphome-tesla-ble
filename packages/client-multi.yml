@@ -1,0 +1,82 @@
+# =============================================================================
+# Multi-vehicle client package
+# =============================================================================
+# Control multiple Tesla vehicles from a single ESP device.
+#
+# Each vehicle needs:
+#   1. Its own `ble_client` (one BLE connection per vehicle). An ESP32 supports
+#      three connections by default (raise esp32_ble: max_connections for more).
+#   2. A UNIQUE `storage_namespace` so each vehicle's private key, session keys
+#      and anti-replay counters are isolated in NVS. Reusing a namespace across
+#      vehicles corrupts their pairing. Keep the default "storage" for a vehicle
+#      that is ALREADY paired so it does not need to be re-paired.
+#   3. A `name` label, which prefixes every entity so the vehicles stay
+#      distinguishable in Home Assistant (e.g. "Model 3 Battery").
+#
+# Fill in the BLE MAC address and VIN for each vehicle in secrets.yaml.
+
+ble_client:
+  - mac_address: !secret ble_mac_address    # vehicle 1
+    id: ble_tesla_1
+  - mac_address: !secret ble_mac_address_2  # vehicle 2
+    id: ble_tesla_2
+  - mac_address: !secret ble_mac_address_3  # vehicle 3
+    id: ble_tesla_3
+
+tesla_ble_vehicle:
+  - id: tesla_vehicle_1
+    ble_client_id: ble_tesla_1
+    vin: !secret tesla_vin
+    name: "Tesla 1"
+    # storage_namespace defaults to "storage" - keep it for an already-paired car
+    role: DRIVER
+  - id: tesla_vehicle_2
+    ble_client_id: ble_tesla_2
+    vin: !secret tesla_vin_2
+    name: "Tesla 2"
+    storage_namespace: tesla_car2
+    role: DRIVER
+  - id: tesla_vehicle_3
+    ble_client_id: ble_tesla_3
+    vin: !secret tesla_vin_3
+    name: "Tesla 3"
+    storage_namespace: tesla_car3
+    role: DRIVER
+
+# Per-vehicle BLE diagnostics from the standard ble_client platform
+sensor:
+  - platform: ble_client
+    type: rssi
+    ble_client_id: ble_tesla_1
+    name: "Tesla 1 BLE Signal"
+    icon: mdi:bluetooth
+    update_interval: 60s
+    entity_category: diagnostic
+  - platform: ble_client
+    type: rssi
+    ble_client_id: ble_tesla_2
+    name: "Tesla 2 BLE Signal"
+    icon: mdi:bluetooth
+    update_interval: 60s
+    entity_category: diagnostic
+  - platform: ble_client
+    type: rssi
+    ble_client_id: ble_tesla_3
+    name: "Tesla 3 BLE Signal"
+    icon: mdi:bluetooth
+    update_interval: 60s
+    entity_category: diagnostic
+
+switch:
+  - platform: ble_client
+    ble_client_id: ble_tesla_1
+    name: "Tesla 1 BLE Connection"
+    entity_category: diagnostic
+  - platform: ble_client
+    ble_client_id: ble_tesla_2
+    name: "Tesla 2 BLE Connection"
+    entity_category: diagnostic
+  - platform: ble_client
+    ble_client_id: ble_tesla_3
+    name: "Tesla 3 BLE Connection"
+    entity_category: diagnostic
